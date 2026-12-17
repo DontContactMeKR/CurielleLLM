@@ -1,0 +1,35 @@
+name: Curielle APK
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+          cache-disabled: true
+      - run: node --test tests/*.mjs
+      - name: Restore optional personal signing key
+        env:
+          KEY: ${{ secrets.CURIELLE_DEBUG_KEY }}
+        run: |
+          mkdir -p ~/.android
+          if [ -n "$KEY" ]; then
+            echo "$KEY" | base64 -d > ~/.android/debug.keystore
+          else
+            echo "::warning::Temporary test key. Back up entries before reinstalling."
+          fi
+      - run: gradle :app:assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Curielle-0.1.0
+          path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 1
+          if-no-files-found: error
