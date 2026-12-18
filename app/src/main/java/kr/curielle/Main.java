@@ -24,11 +24,19 @@ public class Main extends Activity {
             new NotificationChannel(Reminder.CHANNEL,"기록과 하루 마감",NotificationManager.IMPORTANCE_DEFAULT));
         slot=state==null?getIntent().getIntExtra("slot",-1):-1;
         web=new WebView(this);
-        web.setOnApplyWindowInsetsListener((v,i)->{
-            v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());
+        android.widget.FrameLayout frame=new android.widget.FrameLayout(this);
+        frame.addView(web);
+        if(Build.VERSION.SDK_INT>=30)getWindow().setDecorFitsSystemWindows(false);
+        frame.setOnApplyWindowInsetsListener((v,i)->{
+            if(Build.VERSION.SDK_INT>=30){
+                android.graphics.Insets bars=i.getInsets(android.view.WindowInsets.Type.systemBars() |
+                    android.view.WindowInsets.Type.displayCutout() | android.view.WindowInsets.Type.ime());
+                v.setPadding(bars.left,bars.top,bars.right,bars.bottom);
+                return android.view.WindowInsets.CONSUMED;
+            }
             return i;
         });
-        setContentView(web);
+        setContentView(frame);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
         web.getSettings().setAllowFileAccess(false);
@@ -74,6 +82,12 @@ public class Main extends Activity {
     }
     public void onResume(){
         super.onResume();
+        boolean exact=Reminder.exact(this);
+        android.content.SharedPreferences prefs=getSharedPreferences("daily",0);
+        if(!prefs.contains("exact")||prefs.getBoolean("exact",false)!=exact){
+            Reminder.schedule(this);
+            prefs.edit().putBoolean("exact",exact).apply();
+        }
         if(loaded)web.evaluateJavascript("refreshPermission()",null);
     }
     public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
@@ -85,7 +99,7 @@ public class Main extends Activity {
     }
     void message(String s){runOnUiThread(()->Toast.makeText(this,s,Toast.LENGTH_LONG).show());}
     void deliver(){
-        if(loaded && slot>=0){web.evaluateJavascript("ready.then(()=>launch("+slot+"))",null);slot=-1;}
+        if(loaded && slot>=0){getSystemService(NotificationManager.class).cancel(slot);web.evaluateJavascript("ready.then(()=>launch("+slot+"))",null);slot=-1;}
     }
     protected void onNewIntent(Intent i){super.onNewIntent(i);slot=i.getIntExtra("slot",-1);deliver();}
     public void onBackPressed(){web.evaluateJavascript("back()",null);}
@@ -114,6 +128,13 @@ public class Main extends Activity {
         @JavascriptInterface public boolean allowed(){
             NotificationManager n=getSystemService(NotificationManager.class);
             return n.areNotificationsEnabled() && n.getNotificationChannel(Reminder.CHANNEL).getImportance()!=0;
+        }
+        @JavascriptInterface public boolean exact(){return Reminder.exact(Main.this);}
+        @JavascriptInterface public void requestExact(){
+            if(Build.VERSION.SDK_INT>=31)runOnUiThread(()->{
+                try{startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:"+getPackageName())));}
+                catch(ActivityNotFoundException e){message("설정에서 알람 및 리마인더를 허용해 주세요.");}
+            });
         }
         @JavascriptInterface public void alarms(String times){
             getSharedPreferences("daily",0).edit().putString("times",times).apply();
