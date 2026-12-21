@@ -1,4 +1,5 @@
-# Curielle 0.1.1
+# Curielle 0.1.2
+앱 화면은 세로로 유지됩니다. 촬영 화면은 휴대폰 기울기에 따라 조작 버튼과 저장 사진의 방향을 조정하며, 기기에서 허용하는 경우에만 셔터음을 끕니다.
 
 Android 8.0 이상과 최신 Android System WebView를 사용하는 개인용 테스트 앱입니다. 앱은 인터넷 권한을 요청하지 않습니다. 화면과 출제 로직은 app/src/main/assets, Android 알림과 사진 촬영은 app/src/main/java에 있습니다.
 
@@ -17,4 +18,4 @@ Actions → Curielle APK → Run workflow. 결과 보관 기간은 1일입니다
 ## 확인
 node --test tests/*.mjs 로 문항 배정 규칙을 검사합니다. 브라우저 체험판은 python pack.py 로 생성합니다. 알림 권한, 기기 재시작 후 예약, 카메라 회전과 취소, 백업 파일 저장은 Android 실기기에서 별도 확인이 필요합니다.
 
-정시 알림은 앱 설정에서 정확한 알람을 허용하세요. 허용하지 않으면 일반 예약 알림으로 작동합니다. 알림을 펼치면 사진 찍기와 패스를 선택할 수 있습니다. UI 글꼴은 Galmuri11 일부 글자를 포함하며 라이선스는 app/src/main/assets/OFL.md에 있습니다.
+정시 알림은 앱 설정에서 정확한 알람을 허용하세요. 허용하지 않으면 일반 예약 알림으로 작동합니다. 알림을 펼치면 사진 찍기와 패스를 선택할 수 있습니다. UI 글꼴은 NeoDunggeunmoPro를 사용하며 라이선스는 app/src/main/assets/OFL.md에 있습니다.

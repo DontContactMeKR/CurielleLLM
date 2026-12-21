@@ -2,7 +2,7 @@
 const $=s=>document.querySelector(s),native=window.Device;
 const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const today=()=>{let t=new Date();return new Date(+t-t.getTimezoneOffset()*60000).toISOString().slice(0,10)};
-const moods='기쁨 설렘 평온 감사 뿌듯함 안도 흥미 놀람 그리움 아쉬움 서운함 막막함 외로움 슬픔 불안 화남 답답함 당황 지루함 무덤덤함 행복 즐거움 반가움 고마움 사랑 애틋함 신남 통쾌함 짜릿함 만족 자신감 기대 감동 경이로움 호기심 감탄 부러움 질투 시기 분노 짜증 억울함 실망 후회 죄책감 수치심 부끄러움 민망함 어색함 불편함 불쾌함 거부감 긴장 초조함 걱정 두려움 공포 혼란 황당함 의심 피곤함 지침 무기력 허무함 공허함 우울함 쓸쓸함 안타까움 미안함 여유 편안함 홀가분함 아련함 복잡함 싱숭생숭함'.split(' ');
+const moods='기쁨 즐거움 설렘 사랑 평온 감사 뿌듯함 안도 호기심 놀람 그리움 아쉬움 서운함 외로움 슬픔 불안 두려움 화남 답답함 당황 지루함 피곤함 무기력 무덤덤함'.split(' ');
 let data={version:1,days:{},times:['08:00','12:30','18:00','21:30'],enabled:false},db,page,day,entry,work,timer,origin='home',query='',filter='';
 const days=()=>data.days, list=()=>days()[day]?.items||[],session=()=>days()[day]?.session;
 const ready=new Promise((ok,fail)=>{
@@ -57,7 +57,7 @@ function tile(r,fn,info=''){
 function home(){
  day=today();origin='home';let items=list(),s=session();
  let date=new Date().toLocaleDateString('ko-KR',{month:'long',day:'numeric',weekday:'long'});
- show('home',`<header><div class="logo">Curielle<span> ✦</span></div><button class="plain" onclick="settings()">${native&&data.enabled&&native.allowed()?'알림 켜짐':'알림 설정'} ${icon('settings')}</button></header>
+ show('home',`<header><div class="logo">Curielle<span> ✦</span></div></header>
  <div class="row space"><h2>${date}</h2><span class="tag">${items.length}건</span></div>
  <div class="feed">${items.map((r,i)=>`<button class="strip" onclick="detail(${i})">${r.photo?`<img alt="" src="${esc(r.photo)}">`:`<small>${esc(title(r))}</small>`}<time>${esc(r.time)}</time></button>`).join('')||'<div class="empty">아직 오늘의 기록이 없어요.</div>'}</div>
  <button class="soft" onclick="edit()">${icon('camera')} 기록 입력</button>
@@ -73,6 +73,7 @@ function back(){
  if($('dialog').open)return $('dialog').close();
  if(page==='home')return native?.exit();
  if(page==='train')persist();
+ if(page==='category')return settings();
  if(page==='edit')return ask('저장하지 않은 변경을 버릴까요?',()=>entry<0?home():detail(entry),'버리기');
  if(page==='detail'&&origin==='album')return album();
  if(page==='editAnswer')return detail(entry);
@@ -86,8 +87,8 @@ function edit(idx=-1,camera=false){
  <div class="row"><button onclick="$('#cam').click()">${icon('camera')} 촬영</button><button onclick="$('#pic').click()">${icon('album')} 사진 선택</button></div>
  <button id="remove" class="plain" style="display:${work.photo?'flex':'none'}" onclick="work.photo='';$('#preview').innerHTML='';this.style.display='none'">사진 빼기</button>
  <label for="key">키워드</label><input id="key" placeholder="떠오르는 단어나 짧은 제목" value="${esc(work.key)}">
- <div class="feel"><button id="mood" aria-expanded="false" onclick="toggleMood()">감정 선택</button>
- <div id="tray" hidden><div id="rail"></div><div class="row"><input id="custom" placeholder="직접 입력" maxlength="24"><button onclick="customMood()">추가</button><button onclick="toggleMood()">완료</button></div></div></div>
+ <label>감정 · 여러 개 선택 가능</label><div class="row"><div id="rail"></div><button class="add" onclick="$('#custom').hidden=false;$('#custom').focus()">＋</button></div>
+ <input hidden id="custom" placeholder="감정 직접 입력" maxlength="24" onchange="customMood()">
  <label for="note">메모</label><textarea id="note" placeholder="그때의 상황이나 생각을 자유롭게 적어 보세요.">${esc(work.note)}</textarea>
  <button id="save" class="primary" onclick="saveEntry()">기록 저장</button>`);
  drawMood();if(camera)$('#cam').click()
@@ -130,52 +131,68 @@ function assign(idx,i=-1,avoid=-1){
 async function begin(idx){
  if(session()?.done)return detail(session().idx);
  days()[day].session={idx,...assign(idx),a:'',b:'',step:2,done:false};
- train();await persist()
+ train(true);await persist()
 }
 function resetSelection(){
  ask('작성 중인 답변을 지우고 기록을 다시 고를까요?',async()=>{delete days()[day].session;await persist();choose()})
 }
 function reroll(){
- let s=session(),first=s.step===2;
- async function replace(){
-   Object.assign(s,first?assign(s.idx,-1,s.i):assign(s.idx,s.i,s.f));
-   if(first)s.a='';
-   s.b='';s.prefer='';train();await persist()
+ const s=session();
+ function change(){
+   const next=assign(s.idx,-1,s.i);
+   if(next.f===s.f)Object.assign(next,assign(s.idx,next.i,s.f));
+   Object.assign(s,next,{a:'',b:'',prefer:''});
+   train(true);persist()
  }
- if(s.b||first&&s.a)ask(first?'발상과 표현 답변을 지우고 질문을 바꿀까요?':'표현 답변을 지우고 질문을 바꿀까요?',replace);
- else replace()
-}
-const promptBox=q=>`<div class="card prompt"><div class="tag">${esc(q[0])}</div><h2>${esc(q[1])}</h2>${q[2]?`<div class="sub">(예: ${esc(q[2])})</div>`:''}</div>`;
-function train(){
- let s=session(),a=s.step===2,r=list()[s.idx];
- if(s.done)return detail(s.idx);
- show('train',head(a?'STEP 2 · 발상':'STEP 3 · 표현')+
- `<div class="card"><div class="row space" style="flex-wrap:wrap"><span class="tag" style="flex:1;min-width:120px">${esc(r.time)} · ${esc(r.em.join(' · '))}</span>${a?'<button class="plain" onclick="resetSelection()">다시 선택</button>':''}</div>
- ${photo(r)}<b>${esc(r.key)}</b><div class="pre">${esc(r.note)}</div>${a?'':`<hr><span class="tag">나의 생각</span><div class="pre">${esc(s.a)}</div>`}</div>
- ${promptBox(a?s.idea:s.form)}
- <textarea aria-label="답변" placeholder="여기에 자유롭게 적어 보세요." oninput="draft(this.value)">${esc(a?s.a:s.b)}</textarea>
- ${!a&&s.f===7?`<label>더 마음에 드는 표현</label><select id="prefer" onchange="session().prefer=this.value;persist()"><option value="">선택하기</option><option ${s.prefer==='처음 표현'?'selected':''}>처음 표현</option><option ${s.prefer==='새 표현'?'selected':''}>새 표현</option></select>`:''}
- <div class="row space"><button class="plain" onclick="reroll()">다른 질문 받기</button><small id="status">자동 저장</small></div>
- <button class="primary" onclick="advance()">${a?'표현으로 넘어가기':'오늘의 생각 저장'}</button>
- ${a?'':'<button class="soft" onclick="previous()">발상 수정</button>'}`)
+ if(s.a||s.b)ask('두 답변을 지우고 새 주제를 뽑을까요?',change,'변경');
+ else change()
 }
 let wait;
-function draft(v){
- let s=session();s[s.step===2?'a':'b']=v;
- $('#status').textContent='저장 중';clearTimeout(wait);
- wait=setTimeout(async()=>{await persist();if($('#status'))$('#status').textContent='저장됨'},350)
+function draft(key,value){
+ session()[key]=value;
+ clearTimeout(wait);const k=day;
+ wait=setTimeout(()=>persist(k),300)
+}
+function train(animate=false,editing=false){
+ const s=session(),r=list()[s.idx];
+ if(s.done&&!editing)return detail(s.idx);
+ const block=(q,k,num)=>`<section class="question"><h3>STEP ${num}　${esc(q[0])}</h3>
+ <div class="unfold"><div><p>${esc(q[1])}</p>${q[2]?`<small>(예: ${esc(q[2])})</small>`:''}
+ <textarea aria-label="STEP ${num}" id="${k}" placeholder="${num===2?'떠오르는 생각':'나의 표현'}" ${editing?'':`oninput="draft('${k}',this.value)"`}>${esc(s[k])}</textarea></div></div></section>`;
+ show(editing?'editAnswer':'train',head(editing?'답변 수정':'생각 정리')+`
+ <div class="strip compact">${r.photo?`<img src="${esc(r.photo)}" alt="">`:''}<time>${esc(r.time)}</time></div>
+ <div class="context"><div>${esc([r.key,...r.em,r.note].filter(Boolean).join(' · '))}</div>${editing?'':'<button class="plain" onclick="resetSelection()">사진 변경</button>'}</div>
+ <article>${block(s.idea,'a',2)}${block(s.form,'b',3)}
+ ${s.f===7?`<select id="prefer" aria-label="표현 선택" ${editing?'':`onchange="draft('prefer',this.value)"`}><option value="">마음에 드는 표현 선택</option>${['처음 표현','새 표현'].map(x=>`<option ${s.prefer===x?'selected':''}>${x}</option>`).join('')}</select>`:''}
+ ${editing?'<button class="primary" onclick="commitAnswers()">수정 저장</button>':'<div class="row"><button class="soft" onclick="reroll()">주제 변경하기</button><button class="primary" onclick="advance()">등록하기</button></div>'}</article>`);
+ if(animate)spin(s)
+}
+async function spin(s){
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ const article=$('article'),overlay=document.createElement('div');
+ article.className='rolling';overlay.className='lottery';
+ overlay.innerHTML='<div>STEP 2 <b></b></div><div>STEP 3 <b></b></div>';
+ $('main').append(overlay);
+ const labels=overlay.querySelectorAll('b');
+ for(const delay of [55,55,60,65,75,90,115,145,210,300,480]){
+   if(!overlay.isConnected)return;
+   [ideas,forms].forEach((pool,i)=>{
+     const names=pool.filter(q=>q[0]!==labels[i].textContent);
+     labels[i].textContent=delay===480?[s.idea,s.form][i][0]:names[Math.floor(Math.random()*names.length)][0]
+   });
+   await new Promise(resolve=>setTimeout(resolve,delay))
+ }
+ overlay.remove();article.className='arrived'
 }
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden&&page==='train')persist();
  if(!document.hidden&&page==='home'&&today()!==day)home()
 });
 setInterval(()=>{if(page==='home'&&today()!==day)home()},30000);
-async function previous(){session().step=2;train();await persist()}
 async function advance(){
- let s=session();if(s.done)return;
- if(!(s.step===2?s.a:s.b).trim())return toast('생각을 적어 주세요.');
- if(s.step===3&&s.f===7&&!s.prefer)return toast('마음에 드는 표현을 골라 주세요.');
- if(s.step===2){s.step=3;await persist();return train()}
+ const s=session();if(s.done)return;
+ if(!s.a.trim()||!s.b.trim())return toast('두 답변을 모두 적어 주세요.');
+ if(s.f===7&&!s.prefer)return toast('마음에 드는 표현을 골라 주세요.');
  s.done=true;
  try{await persist()}catch(e){s.done=false;throw e}
  native?.done(day);detail(s.idx);toast('오늘의 생각을 앨범에 담았어요.')
@@ -188,12 +205,10 @@ function detail(idx){
  ${selected?['idea','form'].map((k,j)=>`<section class="card"><div class="tag">STEP ${j+2} · ${esc(s[k][0])}</div><small>${esc(s[k][1])}</small><p class="pre">${esc(j?s.b:s.a)}</p></section>`).join('')+esc(s.prefer?`선택한 표현 · ${s.prefer}`:'')+(s.done?'<button class="soft" onclick="revise()">답변 수정</button>':day===today()?'<button class="primary" onclick="train()">생각 정리 이어쓰기</button>':''):''}
  <button class="primary" onclick="back()">${origin==='album'?'앨범으로':'오늘로 돌아가기'}</button>`)
 }
-function revise(){
- let s=session();
- show('editAnswer',head('답변 수정')+promptBox(s.idea)+`<textarea id="a">${esc(s.a)}</textarea>`+promptBox(s.form)+`<textarea id="b">${esc(s.b)}</textarea><button class="primary" onclick="commitAnswers()">수정 저장</button>`)
-}
+function revise(){train(false,true)}
 async function commitAnswers(){
  if(!$('#a').value.trim()||!$('#b').value.trim())return toast('두 답변을 모두 작성해 주세요.');
+ if($('#prefer')){if(!$('#prefer').value)return toast('표현을 선택해 주세요.');session().prefer=$('#prefer').value}
  Object.assign(session(),{a:$('#a').value,b:$('#b').value});await persist();detail(entry)
 }
 function erase(){
@@ -226,19 +241,22 @@ function results(){
 function refreshPermission(){
  if($('#exact'))$('#exact').textContent=native.exact()?'정확한 알람 허용됨':'정확한 알람 허용하기';
  if(!native)return;
- if(page==='home'&&$('header .plain'))$('header .plain').innerHTML=(data.enabled&&native.allowed()?'알림 켜짐':'알림 설정')+' '+icon('settings');
+
  if($('#perm'))$('#perm').textContent='기기 알림 권한 · '+(native.allowed()?'허용':'꺼짐')
 }
 function settings(){
- show('settings',`<header><h1>설정</h1><small>Curielle 0.1.1</small></header>
+ show('settings',`<header><h1>설정</h1><small>Curielle 0.1.2</small></header>${['알림 및 시간 설정','데이터 백업 및 복원'].map((t,i)=>`<button class="menu" onclick="category(${i})">${t}${icon('next')}</button>`).join('')}`,true)
+}
+function category(i){
+ show('category',head('설정')+(i===0?`
  <section class="card"><h2>하루 알림</h2>
  ${native?`<label class="row space">매일 알림 받기<input id="enabled" type="checkbox" ${data.enabled?'checked':''}></label><button id="exact" class="soft" onclick="Device.requestExact()">${native.exact()?"정확한 알람 허용됨":"정확한 알람 허용하기"}</button><p id="perm" class="sub">기기 알림 권한 · ${native.allowed()?'허용':'꺼짐'}</p>`:'<p class="sub">브라우저 체험판에서는 알림을 보내지 않아요. 예약 알림은 Android 앱에서 사용할 수 있어요.</p>'}
  ${data.times.map((t,i)=>`<label class="row space">${['첫 번째 기록','두 번째 기록','세 번째 기록','생각 정리'][i]}<input style="width:58%" type="time" value="${t}"></label>`).join('')}
- <button class="primary" onclick="schedule()">시간 저장</button><p class="sub">절전 상태에서는 알림이 늦어질 수 있어요.</p></section>
+ <button class="primary" onclick="schedule()">시간 저장</button><p class="sub">절전 상태에서는 알림이 늦어질 수 있어요.</p></section>`:`
  <section class="card"><h2>기록 관리</h2><p class="sub">사진과 답변은 이 기기에 저장돼요. 앱 삭제나 브라우저 데이터 초기화 전에 백업해 주세요. 백업 파일은 암호화되지 않아요.</p>
  <button class="soft" onclick="backup()">사진 포함 백업</button>
  <button class="soft" onclick="$('#restore').click()">백업 복원</button>
- <input type="file" id="restore" accept="application/json" hidden onchange="restore(this)"></section>`,true)
+ <input type="file" id="restore" accept="application/json" hidden onchange="restore(this)"></section>`),true)
 }
 async function schedule(){
  let times=Array.from(document.querySelectorAll('[type=time]'),e=>e.value);
@@ -278,7 +296,6 @@ async function restore(input){
 }
 function drawMood(){
  const rail=$('#rail'),x=rail.scrollLeft;
- $('#mood').textContent=(work.em.join(' · ')||'감정 선택')+'  ▾';
  const choices=[...new Set([...moods,...work.em])];
  rail.innerHTML=choices.map(m=>`<button class="chip ${work.em.includes(m)?'on':''}" aria-pressed="${work.em.includes(m)}">${esc(m)}</button>`).join('');
  rail.scrollLeft=x;
@@ -292,15 +309,8 @@ function drawMood(){
 function customMood(){
  const v=$('#custom').value.trim();
  if(v&&!work.em.includes(v))work.em.push(v);
- $('#custom').value='';drawMood()
+ $('#custom').value='';drawMood();$('#rail').scrollLeft=$('#rail').scrollWidth
 }
-function toggleMood(){
- const panel=$('#tray');panel.hidden=!panel.hidden;
- $('#mood').setAttribute('aria-expanded',String(!panel.hidden))
-}
-document.addEventListener('pointerdown',e=>{
- if(page==='edit'&&!e.target.closest('.feel')&&!$('#tray').hidden)toggleMood()
-});
 function reveal(){
  const el=document.activeElement;
  if(el?.matches('textarea,input:not([type=file])'))requestAnimationFrame(()=>el.scrollIntoView({block:'nearest'}))

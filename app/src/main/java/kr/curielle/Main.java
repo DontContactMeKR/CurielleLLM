@@ -47,8 +47,8 @@ public class Main extends Activity {
                 String url=r.getUrl().toString();
                 if(url.startsWith(ROOT)){
                     String name=url.substring(ROOT.length());
-                    if(name.matches("[a-z]+[.](html|js|css)"))try{
-                        return new WebResourceResponse(name.endsWith("js")?"application/javascript":name.endsWith("css")?"text/css":"text/html","UTF-8",getAssets().open(name));
+                    if(name.matches("[a-z]+[.](html|js|css|ttf)"))try{
+                        return new WebResourceResponse(name.endsWith("ttf")?"font/ttf":name.endsWith("js")?"application/javascript":name.endsWith("css")?"text/css":"text/html","UTF-8",getAssets().open(name));
                     }catch(IOException ignored){}
                 }
                 return new WebResourceResponse("text/plain","UTF-8",new ByteArrayInputStream(new byte[0]));
@@ -67,8 +67,7 @@ public class Main extends Activity {
                         dir.mkdirs();
                         new File(dir,"capture.jpg").delete();
                         shot=ShotProvider.URI;
-                        i=new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT,shot)
-                          .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        i=new Intent(Main.this,Capture.class);
                     }else{
                         i=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                             .setType(String.join(",",params.getAcceptTypes()).contains("image")?"image/*":"*/*");
