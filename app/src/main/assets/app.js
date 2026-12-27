@@ -16,13 +16,8 @@ const ready=new Promise((ok,fail)=>{
    r.onsuccess=()=>{
      let c=r.result;
      if(c){if(c.key==='prefs')Object.assign(data,c.value);else days()[c.key]=c.value;c.continue();return}
-     home();ok();
-     if(native&&!localStorage.getItem('asked')){
-       localStorage.setItem('asked','yes');
-       ask('하루 세 번 기록하고 저녁에 생각을 정리할 수 있도록 알림을 켤까요? 시간은 설정에서 바꿀 수 있어요.',async()=>{
-         data.enabled=true;await persist('prefs');native.alarms(data.times.join(','));home()
-       },'알림 켜기')
-     }
+     show('title',`<button class="splash" onclick="startApp()"><span class="logo">Curielle<span> ✦</span></span><span class="touch">TOUCH TO START</span></button>`);
+     ok();
    };
  };
 }).catch(()=>{$('main').textContent='저장 공간을 열 수 없어요. 일반 브라우저에서 열어 주세요.'});
@@ -54,30 +49,53 @@ const title=r=>r.key||r.note||r.em.join(' · ')||'사진 기록';
 function tile(r,fn,info=''){
  return `<button class="tile" onclick="${fn}">${r.photo?`<img class="thumb" alt="" src="${esc(r.photo)}">`:`<span class="thumb">${icon('pen')}</span>`}<div><small>${esc(info)} ${esc(r.time)}</small><b>${esc(title(r))}</b><small>${esc(r.em.join(' · ')||r.note)}</small></div>${icon('next')}</button>`
 }
-function home(){
- day=today();origin='home';let items=list(),s=session();
- let date=new Date().toLocaleDateString('ko-KR',{month:'long',day:'numeric',weekday:'long'});
- show('home',`<header><div class="logo">Curielle<span> ✦</span></div></header>
- <div class="row space"><h2>${date}</h2><span class="tag">${items.length}건</span></div>
- <div class="feed">${items.map((r,i)=>`<button class="strip" onclick="detail(${i})">${r.photo?`<img alt="" src="${esc(r.photo)}">`:`<small>${esc(title(r))}</small>`}<time>${esc(r.time)}</time></button>`).join('')||'<div class="empty">아직 오늘의 기록이 없어요.</div>'}</div>
+function startApp(){
+ home();
+ $('main').classList.add('enter');
+ $('main').onanimationend=()=>$('.enter')?.classList.remove('enter');
+     if(native&&!localStorage.getItem('asked')){
+       localStorage.setItem('asked','yes');
+       ask('하루 세 번 기록하고 저녁에 생각을 정리할 수 있도록 알림을 켤까요? 시간은 설정에서 바꿀 수 있어요.',async()=>{
+         data.enabled=true;await persist('prefs');native.alarms(data.times.join(','));home()
+       },'알림 켜기')
+     }
+}
+function shiftDay(n){
+ const d=new Date(day+'T12:00:00Z');
+ d.setUTCDate(d.getUTCDate()+n);
+ home(d.toISOString().slice(0,10))
+}
+let renderedToday;
+function home(selected=today()){
+ renderedToday=today();
+ day=selected&&selected<=renderedToday?selected:renderedToday;
+ origin='home';let items=list(),s=session();
+ show('home',`<header><div class="logo">Curielle<span> ✦</span></div>
+ <button class="plain" onclick="home()" ${day===renderedToday?'disabled':''}>오늘</button></header>
+ <div class="row dates">
+ <button aria-label="전날" onclick="shiftDay(-1)">${icon('back')}</button>
+ <input aria-label="기록 날짜" type="date" value="${day}" max="${renderedToday}" onchange="home(this.value)">
+ <button aria-label="다음 날" onclick="shiftDay(1)" ${day===renderedToday?'disabled':''}>${icon('next')}</button>
+ </div>
+ <div class="feed">${items.map((r,i)=>`<button class="strip" onclick="detail(${i})">${r.photo?`<img alt="" src="${esc(r.photo)}">`:`<small>${esc(title(r))}</small>`}<time>${esc(r.time)}</time></button>`).join('')||'<div class="empty">아직 기록이 없어요.</div>'}</div>
  <button class="soft" onclick="edit()">${icon('camera')} 기록 입력</button>
- <button class="primary" onclick="choose()" ${items.length?'':'disabled'}>${s?.done?'오늘의 생각 다시 보기':s?'생각 정리 이어쓰기':'오늘의 생각 정리하기'} ${icon('next')}</button>
+ <button class="primary" onclick="choose()" ${items.length?'':'disabled'}>${s?.done?'생각 다시 보기':s?'생각 정리 이어쓰기':'생각 정리하기'} ${icon('next')}</button>
  <p class="sub">기록 하나를 골라 발상과 표현을 하루 한 번 연습해요.</p>`,true)
 }
 function launch(slot){
- if(!['home','album','settings'].includes(page))return toast('작성 중인 내용을 먼저 마무리해 주세요.');
+ if(!['title','home','album','settings'].includes(page))return toast('작성 중인 내용을 먼저 마무리해 주세요.');
  if($('dialog').open)$('dialog').close();
  home();if(slot===3)choose();else edit(-1,true)
 }
 function back(){
  if($('dialog').open)return $('dialog').close();
- if(page==='home')return native?.exit();
+ if(page==='home'||page==='title')return ask('Curielle을 종료할까요?',()=>native?.exit(),'종료');
  if(page==='train')persist();
  if(page==='category')return settings();
- if(page==='edit')return ask('저장하지 않은 변경을 버릴까요?',()=>entry<0?home():detail(entry),'버리기');
+ if(page==='edit')return ask('저장하지 않은 변경을 버릴까요?',()=>entry<0?home(day):detail(entry),'버리기');
  if(page==='detail'&&origin==='album')return album();
  if(page==='editAnswer')return detail(entry);
- home()
+ home(origin==='home'?day:today())
 }
 function edit(idx=-1,camera=false){
  entry=idx;work=idx<0?{key:'',em:[],note:'',time:new Date().toTimeString().slice(0,5),photo:''}:JSON.parse(JSON.stringify(list()[idx]));
@@ -86,6 +104,9 @@ function edit(idx=-1,camera=false){
  <input type="file" id="pic" accept="image/*" hidden onchange="attach(this)">
  <div class="row"><button onclick="$('#cam').click()">${icon('camera')} 촬영</button><button onclick="$('#pic').click()">${icon('album')} 사진 선택</button></div>
  <button id="remove" class="plain" style="display:${work.photo?'flex':'none'}" onclick="work.photo='';$('#preview').innerHTML='';this.style.display='none'">사진 빼기</button>
+ <label for="moment">기록 시간</label>
+ <div class="row"><input type="time" id="moment" value="${esc(work.time)}">
+ <button onclick="$('#moment').value=new Date().toTimeString().slice(0,5)">현재 시간</button></div>
  <label for="key">키워드</label><input id="key" placeholder="떠오르는 단어나 짧은 제목" value="${esc(work.key)}">
  <label>감정 · 여러 개 선택 가능</label><div class="row"><div id="rail"></div><button class="add" onclick="$('#custom').hidden=false;$('#custom').focus()">＋</button></div>
  <input hidden id="custom" placeholder="감정 직접 입력" maxlength="24" onchange="customMood()">
@@ -101,12 +122,13 @@ async function attach(input){
    c.width=Math.max(1,Math.round(img.width*scale));c.height=Math.max(1,Math.round(img.height*scale));
    c.getContext('2d').drawImage(img,0,0,c.width,c.height);img.close();
    if(save.isConnected){
-     if(entry<0&&input.id==='cam')work.time=new Date().toTimeString().slice(0,5);
      work.photo=c.toDataURL('image/jpeg',.81);$('#preview').innerHTML=photo(work);$('#remove').style.display='flex'}
  }catch{toast('사진을 읽지 못했어요. 다른 사진을 선택해 주세요.')}
  finally{save.disabled=false;input.value=''}
 }
 async function saveEntry(){
+ work.time=$('#moment').value;
+ if(!work.time)return toast('기록 시간을 입력해 주세요.');
  work.key=$('#key').value.trim();work.note=$('#note').value.trim();
  if($('#custom').value.trim())customMood();
  if(!work.key&&!work.note&&!work.photo&&!work.em.length)return toast('하나 이상 남겨 주세요.');
@@ -114,15 +136,15 @@ async function saveEntry(){
  const idx=entry<0?list().length:entry;list()[idx]=work;
  $('#save').disabled=true;
  try{await persist()}catch(e){$('#save').disabled=false;entry=idx;throw e}
- if(entry<0)home();else detail(idx)
+ if(entry<0)home(day);else detail(idx)
 }
 
 function choose(){
- if(day!==today())home();
- if(!list().length)return toast('오늘의 기록을 먼저 남겨 주세요.');
+
+ if(!list().length)return toast('기록을 먼저 남겨 주세요.');
  let s=session();
  if(s)return s.done?detail(s.idx):train();
- show('choose',head('생각 정리')+'<h1>어떤 순간을 더 들여다볼까요?</h1><p class="sub">오늘 남긴 기록 중 하나를 골라 주세요.</p>'+list().map((r,i)=>tile(r,`begin(${i})`)).join(''))
+ show('choose',head('생각 정리')+'<h1>어떤 순간을 더 들여다볼까요?</h1><p class="sub">이날 남긴 기록 중 하나를 골라 주세요.</p>'+list().map((r,i)=>tile(r,`begin(${i})`)).join(''))
 }
 function assign(idx,i=-1,avoid=-1){
  const history=Object.fromEntries(Object.entries(days()).filter(([,d])=>d.session).map(([k,d])=>[k,d.session]));
@@ -186,16 +208,16 @@ async function spin(s){
 }
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden&&page==='train')persist();
- if(!document.hidden&&page==='home'&&today()!==day)home()
+ if(!document.hidden&&page==='home'&&today()!==renderedToday)home(day===renderedToday?today():day)
 });
-setInterval(()=>{if(page==='home'&&today()!==day)home()},30000);
+setInterval(()=>{if(page==='home'&&today()!==renderedToday)home(day===renderedToday?today():day)},30000);
 async function advance(){
  const s=session();if(s.done)return;
  if(!s.a.trim()||!s.b.trim())return toast('두 답변을 모두 적어 주세요.');
  if(s.f===7&&!s.prefer)return toast('마음에 드는 표현을 골라 주세요.');
  s.done=true;
  try{await persist()}catch(e){s.done=false;throw e}
- native?.done(day);detail(s.idx);toast('오늘의 생각을 앨범에 담았어요.')
+ if(day===today())native?.done(day);detail(s.idx);toast('생각을 앨범에 담았어요.')
 }
 function detail(idx){
  entry=idx;let r=list()[idx],s=session(),selected=s?.idx===idx;
@@ -203,7 +225,7 @@ function detail(idx){
  ${photo(r)}<div class="pre">${esc(r.note)}</div><div class="wrap">${r.em.map(m=>`<span class="tag">${esc(m)}</span>`).join('')}</div>
  <div class="row"><button class="plain" onclick="edit(entry)">기록 수정</button>${selected?'':'<button class="plain danger" onclick="erase()">기록 삭제</button>'}</div>
  ${selected?['idea','form'].map((k,j)=>`<section class="card"><div class="tag">STEP ${j+2} · ${esc(s[k][0])}</div><small>${esc(s[k][1])}</small><p class="pre">${esc(j?s.b:s.a)}</p></section>`).join('')+esc(s.prefer?`선택한 표현 · ${s.prefer}`:'')+(s.done?'<button class="soft" onclick="revise()">답변 수정</button>':day===today()?'<button class="primary" onclick="train()">생각 정리 이어쓰기</button>':''):''}
- <button class="primary" onclick="back()">${origin==='album'?'앨범으로':'오늘로 돌아가기'}</button>`)
+ <button class="primary" onclick="back()">${origin==='album'?'앨범으로':'기록으로 돌아가기'}</button>`)
 }
 function revise(){train(false,true)}
 async function commitAnswers(){
@@ -245,7 +267,7 @@ function refreshPermission(){
  if($('#perm'))$('#perm').textContent='기기 알림 권한 · '+(native.allowed()?'허용':'꺼짐')
 }
 function settings(){
- show('settings',`<header><h1>설정</h1><small>Curielle 0.1.2</small></header>${['알림 및 시간 설정','데이터 백업 및 복원'].map((t,i)=>`<button class="menu" onclick="category(${i})">${t}${icon('next')}</button>`).join('')}`,true)
+ show('settings',`<header><h1>설정</h1><small>Curielle 0.1.3</small></header>${['알림 및 시간 설정','데이터 백업 및 복원'].map((t,i)=>`<button class="menu" onclick="category(${i})">${t}${icon('next')}</button>`).join('')}`,true)
 }
 function category(i){
  show('category',head('설정')+(i===0?`
