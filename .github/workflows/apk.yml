@@ -16,7 +16,7 @@ jobs:
           gradle-version: '8.11.1'
           cache-disabled: true
       - run: node --test tests/*.mjs
-      - name: Restore optional personal signing key
+      - name: Restore existing signing key
         env:
           KEY: ${{ secrets.CURIELLE_DEBUG_KEY }}
         run: |
@@ -24,9 +24,20 @@ jobs:
           if [ -n "$KEY" ]; then
             echo "$KEY" | base64 -d > ~/.android/debug.keystore
           else
-            echo "::warning::Temporary test key. Back up entries before reinstalling."
+            echo "::error::CURIELLE_DEBUG_KEY missing. Refusing a temporary signing key."
+            exit 1
           fi
       - run: gradle :app:assembleDebug --no-daemon
+      - name: Verify APK package, version and signing certificate
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
+          grep -F "package: name='kr.curielle' versionCode='$((100 + GITHUB_RUN_NUMBER))' versionName='0.1.3'" "$RUNNER_TEMP/badging.txt"
+          "$tools/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/cert.txt"
+          expected=$(keytool -exportcert -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | sha256sum | cut -d' ' -f1)
+          grep -Fx "Signer #1 certificate SHA-256 digest: $expected" "$RUNNER_TEMP/cert.txt"
       - uses: actions/upload-artifact@v4
         with:
           name: Curielle-0.1.3
