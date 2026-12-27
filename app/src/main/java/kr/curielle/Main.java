@@ -70,8 +70,8 @@ public class Main extends Activity {
                         shot=ShotProvider.URI;
                         i=new Intent(MediaStore.ACTION_IMAGE_CAPTURE)
                             .putExtra(MediaStore.EXTRA_OUTPUT,shot)
-                            .setClipData(ClipData.newRawUri("photo",shot))
                             .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        i.setClipData(ClipData.newRawUri("photo",shot));
                     }else{
                         i=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                             .setType(String.join(",",params.getAcceptTypes()).contains("image")?"image/*":"*/*");
