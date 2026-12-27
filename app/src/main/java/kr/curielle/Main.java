@@ -24,6 +24,7 @@ public class Main extends Activity {
             new NotificationChannel(Reminder.CHANNEL,"기록과 하루 마감",NotificationManager.IMPORTANCE_DEFAULT));
         slot=state==null?getIntent().getIntExtra("slot",-1):-1;
         web=new WebView(this);
+        web.setBackgroundColor(0xff15121e);
         android.widget.FrameLayout frame=new android.widget.FrameLayout(this);
         frame.addView(web);
         if(Build.VERSION.SDK_INT>=30)getWindow().setDecorFitsSystemWindows(false);
@@ -67,7 +68,10 @@ public class Main extends Activity {
                         dir.mkdirs();
                         new File(dir,"capture.jpg").delete();
                         shot=ShotProvider.URI;
-                        i=new Intent(Main.this,Capture.class);
+                        i=new Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+                            .putExtra(MediaStore.EXTRA_OUTPUT,shot)
+                            .setClipData(ClipData.newRawUri("photo",shot))
+                            .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_READ_URI_PERMISSION);
                     }else{
                         i=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                             .setType(String.join(",",params.getAcceptTypes()).contains("image")?"image/*":"*/*");
@@ -122,7 +126,7 @@ public class Main extends Activity {
         }
     }
     public class Bridge {
-        @JavascriptInterface public void exit(){runOnUiThread(()->moveTaskToBack(true));}
+        @JavascriptInterface public void exit(){runOnUiThread(()->finish());}
         @JavascriptInterface public void done(String day){getSharedPreferences("daily",0).edit().putString("done",day).apply();}
         @JavascriptInterface public boolean allowed(){
             NotificationManager n=getSystemService(NotificationManager.class);
