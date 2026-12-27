@@ -44,7 +44,8 @@ jobs:
           "$tools/apksigner" sign --ks "$ks" --ks-pass pass:android --key-pass pass:android \
             --out "$RUNNER_TEMP/Curielle.apk" "$apk"
           "$tools/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/Curielle.apk" | tee "$RUNNER_TEMP/cert.txt"
-          actual=$(awk '/^Signer #1 certificate SHA-256 digest:/ {print tolower($NF)}' "$RUNNER_TEMP/cert.txt")
+          grep -Fx 'Number of signers: 1' "$RUNNER_TEMP/cert.txt"
+          actual=$(awk '/^(V[0-9.]+ )?Signer( #[0-9]+)?:? certificate SHA-256 digest:/ {print tolower($NF)}' "$RUNNER_TEMP/cert.txt" | sort -u)
           if [[ "$actual" != "$expected" ]]; then
             echo "::error::APK signer mismatch. Expected $expected, got $actual"
             exit 1
